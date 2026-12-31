@@ -1,0 +1,31 @@
+name: Index update reproduction
+on:
+  push:
+    branches: [exp-oras-index-digest]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 1829ddbe45a1134e7963cfa84199cd288818f254
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - run: go build -o /tmp/oras ./cmd/oras
+      - name: Update an index with the annotation it already has
+        run: |
+          mkdir /tmp/r && cd /tmp/r
+          printf '{\n  "schemaVersion": 2,\n  "mediaType": "application/vnd.oci.image.index.v1+json",\n  "manifests": [],\n  "annotations": {\n    "version": "v1"\n  }\n}' > index.json
+          echo signature > sig.txt
+          o=/tmp/oras
+          $o manifest push --oci-layout layout:v1 index.json
+          $o attach --oci-layout layout:v1 --artifact-type example/signature sig.txt
+          echo "OBSERVED before"; $o discover --oci-layout layout:v1
+          $o manifest index update --oci-layout layout:v1 --annotation version=v1
+          echo "OBSERVED after"; $o discover --oci-layout layout:v1
+          echo "OBSERVED manifest update"; $o manifest push --oci-layout layout:v2 index.json; $o manifest update --oci-layout layout:v2 --annotation version=v1
